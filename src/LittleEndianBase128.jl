@@ -29,8 +29,6 @@ export encode, decodesigned, decodeunsigned, decode
 
 const version = v"0.1.1"
 
-movesign(x::T) where T = signed(xor(x >>> one(T), -(x & one(T))))
-
 encode(input::Array{Bool,N}) where N = encode(Array(reinterpret(UInt8, input)))
 
 function encode(input::Array{T,N}) where T<:Unsigned where N
@@ -59,9 +57,30 @@ encode(n::T) where T<:Unsigned = encode([n])
 
 encode(n::Bool) = encode([n])
 
-encode(n::T) where T<:Signed = encode(unsigned(xor(n << 1, n >> (8*sizeof(T)-1))))
+function encode(n::T) where T<:Signed
+  # Encode a signed integer using SLEB128
+  output = UInt8[]
+  x = n
+  while true
+    byte = UInt8(x & 0x7F)
+    x >>= 7
+    if (x == 0 && (byte & 0x40) == 0) || (x == -1 && (byte & 0x40) != 0)
+      push!(output, byte)
+      break
+    end
+    push!(output, byte | 0x80)
+  end
+  return output
+end
 
-encode(input::Array{T,N}) where T<:Signed where N = encode(map(n -> unsigned(xor(n << 1, n >> 63)), input))
+function encode(input::Array{T,N}) where T<:Signed where N
+  # Encode an array of signed integers using SLEB128
+  output = UInt8[]
+  for n in input
+    append!(output, encode(n))
+  end
+  return output
+end
 
 
 function decodeunsigned(input::Array{UInt8,1}, dtype::DataType=UInt64, outsize::Integer=0)
@@ -93,17 +112,39 @@ function decodeunsigned(input::Array{UInt8,1}, dtype::DataType=UInt64, outsize::
 end
 
 function decodesigned(input::Array{UInt8,1}, dtype::DataType=Int64, outsize::Integer=0)
-  n = decodeunsigned(input, dtype, outsize)
-  # undo zigzag encoding to retrieve the sign
-  return movesign.(n)
+  # Decode signed integers using SLEB128
+  if outsize == 0
+    outsize = length(input) # if don't know, just allocate largest possible array
+  end
+  output = Array{dtype}(undef, outsize)
+  j = 1  # position of next read in input array
+  k = 1  # position of current write in output array
+  while k <= length(output)
+    output[k] = 0
+    shift = 0
+    while true
+      byte = input[j]
+      j += 1
+      output[k] |= (dtype(byte & 0x7F) << shift)
+      shift += 7
+      if (byte & 0x80) == 0
+        if shift < 8*sizeof(dtype) && (byte & 0x40) != 0
+          output[k] |= -(dtype(1) << shift)
+        end
+        break
+      end
+    end
+    k += 1
+    if j > length(input)
+      break
+    end
+  end
+  return output[1:k-1]
 end
 
 function decode(input::Array{UInt8,1}, dtype::DataType=UInt64, outsize::Integer=0)
-  udtypes = Dict(1 => UInt8, 2 => UInt16, 4 => UInt32, 8 => UInt64, 16 => UInt128)
   if dtype <: Signed
-    udtype = udtypes[sizeof(dtype)]
-    n = decodeunsigned(input, udtype, outsize)
-    return movesign.(n)
+    return decodesigned(input, dtype, outsize)
   else
     n = decodeunsigned(input, dtype, outsize)
     return map(dtype, n)
