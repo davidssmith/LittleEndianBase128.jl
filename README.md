@@ -35,37 +35,37 @@ julia> x = rand(-100:100, 3, 3)
   43  57   14
 
 julia> y = encode(x)
-12-element Array{UInt8,1}:
- 0xbd
- 0x01
- 0x8d
- 0x01
- 0x56
- 0x12
- 0x03
- 0x72
- 0x97
- 0x01
- 0x78
- 0x1c
+12-element Vector{UInt8}:
+ 0xa1
+ 0x7f
+ 0xb9
+ 0x7f
+ 0x2b
+ 0x09
+ 0x7e
+ 0x39
+ 0xb4
+ 0x7f
+ 0x3c
+ 0x0e
 
 julia> z = reshape(decode(y, Int8), 3, 3)
-3×3 Array{Int64,2}:
+3×3 Matrix{Int8}:
  -95   9  -76
  -71  -2   60
   43  57   14
 
 julia> z = reshape(decodesigned(y), 3, 3)
-3×3 Array{Int64,2}:
+3×3 Matrix{Int64}:
  -95   9  -76
  -71  -2   60
   43  57   14
 
 julia> z = reshape(decode(y), 3, 3)
-3×3 Array{UInt64,2}:
- 0x00000000000000bd  0x0000000000000012  0x0000000000000097
- 0x000000000000008d  0x0000000000000003  0x0000000000000078
- 0x0000000000000056  0x0000000000000072  0x000000000000001c
+3×3 Matrix{UInt64}:
+ 0x0000000000003fa1  0x0000000000000009  0x0000000000003fb4
+ 0x0000000000003fb9  0x000000000000007e  0x000000000000003c
+ 0x000000000000002b  0x0000000000000039  0x000000000000000e
 ```
 
 Note that the encoded array is 1-D because the length of each encoded element is not fixed, so a uniform array shaping is not possible.  This is the tradeoff of getting a large compression factor. Consequently when decoding, you'll need to reshape the output back to the original shape, because no shape information is retained within the encoded data.
